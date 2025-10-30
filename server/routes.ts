@@ -1,547 +1,271 @@
-import type { Express } from "express";
-import { createServer, type Server } from "http";
+import express from "express";
+import { createServer } from "http";
 import { storage } from "./storage";
-import { 
-  insertStudentSchema, insertTeacherSchema, insertCourseSchema, 
-  insertMarkSchema, insertAttendanceSchema, insertCourseEnrollmentSchema,
-  insertUserSchema, insertAssignmentSchema, insertAssignmentSubmissionSchema
+import type {
+  InsertStudent,
+  InsertTeacher,
+  InsertCourse,
+  InsertMark,
+  InsertAttendance,
+  InsertAssignment,
+  InsertAssignmentSubmission,
+  InsertUser,
 } from "@shared/schema";
-import { z } from "zod";
 
-export async function registerRoutes(app: Express): Promise<Server> {
-  
-  // Student routes
-  app.get("/api/students", async (req, res) => {
+export async function registerRoutes(app: express.Express) {
+  const api = express.Router();
+
+  api.get("/students", async (_req, res, next) => {
     try {
-      const students = await storage.getAllStudents();
-      res.json(students);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch students" });
-    }
+      const data = await storage.getAllStudents();
+      res.json(data);
+    } catch (e) { next(e); }
   });
 
-  app.get("/api/students/:id", async (req, res) => {
+  // Marks
+  api.get("/marks", async (_req, res, next) => {
     try {
-      const student = await storage.getStudent(req.params.id);
-      if (!student) {
-        return res.status(404).json({ message: "Student not found" });
-      }
-      res.json(student);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch student" });
-    }
+      const data = await storage.getAllMarks();
+      res.json(data);
+    } catch (e) { next(e); }
   });
 
-  app.post("/api/students", async (req, res) => {
+  api.post("/marks", async (req, res, next) => {
     try {
-      const validatedData = insertStudentSchema.parse(req.body);
-      const student = await storage.createStudent(validatedData);
-      res.status(201).json(student);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to create student" });
-    }
+      const created = await storage.createMark(req.body as InsertMark);
+      res.status(201).json(created);
+    } catch (e) { next(e); }
   });
 
-  app.put("/api/students/:id", async (req, res) => {
+  api.put("/marks/:id", async (req, res, next) => {
     try {
-      const validatedData = insertStudentSchema.partial().parse(req.body);
-      const student = await storage.updateStudent(req.params.id, validatedData);
-      if (!student) {
-        return res.status(404).json({ message: "Student not found" });
-      }
-      res.json(student);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to update student" });
-    }
+      const updated = await storage.updateMark(req.params.id, req.body as Partial<InsertMark>);
+      if (!updated) return res.status(404).json({ message: "Not found" });
+      res.json(updated);
+    } catch (e) { next(e); }
   });
 
-  app.delete("/api/students/:id", async (req, res) => {
+  api.delete("/marks/:id", async (req, res, next) => {
     try {
-      const success = await storage.deleteStudent(req.params.id);
-      if (!success) {
-        return res.status(404).json({ message: "Student not found" });
-      }
-      res.json({ message: "Student deleted successfully" });
-    } catch (error) {
-      res.status(500).json({ message: "Failed to delete student" });
-    }
+      const ok = await storage.deleteMark(req.params.id);
+      res.json({ success: ok });
+    } catch (e) { next(e); }
   });
 
-  // Teacher routes
-  app.get("/api/teachers", async (req, res) => {
+  // Notifications
+  api.get("/notifications/:userId", async (req, res, next) => {
     try {
-      const teachers = await storage.getAllTeachers();
-      res.json(teachers);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch teachers" });
-    }
+      const data = await storage.getNotificationsByUser(req.params.userId);
+      // Map DB fields to component's expected shape (timestamp as Date-compatible string)
+      res.json(
+        data.map(n => ({
+          ...n,
+          timestamp: n.createdAt,
+        }))
+      );
+    } catch (e) { next(e); }
   });
 
-  app.get("/api/teachers/:id", async (req, res) => {
+  api.patch("/notifications/:id/read", async (req, res, next) => {
     try {
-      const teacher = await storage.getTeacher(req.params.id);
-      if (!teacher) {
-        return res.status(404).json({ message: "Teacher not found" });
-      }
-      res.json(teacher);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch teacher" });
-    }
+      const updated = await storage.markNotificationAsRead(req.params.id);
+      if (!updated) return res.status(404).json({ message: "Not found" });
+      res.json(updated);
+    } catch (e) { next(e); }
   });
 
-  app.post("/api/teachers", async (req, res) => {
+  api.delete("/notifications/:id", async (req, res, next) => {
     try {
-      const validatedData = insertTeacherSchema.parse(req.body);
-      const teacher = await storage.createTeacher(validatedData);
-      res.status(201).json(teacher);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to create teacher" });
-    }
+      const ok = await storage.deleteNotification(req.params.id);
+      res.json({ success: ok });
+    } catch (e) { next(e); }
   });
 
-  app.put("/api/teachers/:id", async (req, res) => {
+  api.post("/students", async (req, res, next) => {
     try {
-      const validatedData = insertTeacherSchema.partial().parse(req.body);
-      const teacher = await storage.updateTeacher(req.params.id, validatedData);
-      if (!teacher) {
-        return res.status(404).json({ message: "Teacher not found" });
-      }
-      res.json(teacher);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to update teacher" });
-    }
+      const created = await storage.createStudent(req.body as InsertStudent);
+      res.status(201).json(created);
+    } catch (e) { next(e); }
   });
 
-  app.delete("/api/teachers/:id", async (req, res) => {
+  api.put("/students/:id", async (req, res, next) => {
     try {
-      const success = await storage.deleteTeacher(req.params.id);
-      if (!success) {
-        return res.status(404).json({ message: "Teacher not found" });
-      }
-      res.json({ message: "Teacher deleted successfully" });
-    } catch (error) {
-      res.status(500).json({ message: "Failed to delete teacher" });
-    }
+      const updated = await storage.updateStudent(req.params.id, req.body as Partial<InsertStudent>);
+      if (!updated) return res.status(404).json({ message: "Not found" });
+      res.json(updated);
+    } catch (e) { next(e); }
   });
 
-  // Course routes
-  app.get("/api/courses", async (req, res) => {
+  api.delete("/students/:id", async (req, res, next) => {
     try {
-      const { grade, teacherId } = req.query;
-      let courses;
-      
-      if (grade) {
-        courses = await storage.getCoursesByGrade(parseInt(grade as string));
-      } else if (teacherId) {
-        courses = await storage.getCoursesByTeacher(teacherId as string);
-      } else {
-        courses = await storage.getAllCourses();
-      }
-      
-      res.json(courses);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch courses" });
-    }
+      const ok = await storage.deleteStudent(req.params.id);
+      res.json({ success: ok });
+    } catch (e) { next(e); }
   });
 
-  app.get("/api/courses/:id", async (req, res) => {
+  api.get("/teachers", async (_req, res, next) => {
     try {
-      const course = await storage.getCourse(req.params.id);
-      if (!course) {
-        return res.status(404).json({ message: "Course not found" });
-      }
-      res.json(course);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch course" });
-    }
+      const data = await storage.getAllTeachers();
+      res.json(data);
+    } catch (e) { next(e); }
   });
 
-  app.post("/api/courses", async (req, res) => {
+  api.post("/teachers", async (req, res, next) => {
     try {
-      const validatedData = insertCourseSchema.parse(req.body);
-      const course = await storage.createCourse(validatedData);
-      res.status(201).json(course);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to create course" });
-    }
+      const created = await storage.createTeacher(req.body as InsertTeacher);
+      res.status(201).json(created);
+    } catch (e) { next(e); }
   });
 
-  app.put("/api/courses/:id", async (req, res) => {
+  api.put("/teachers/:id", async (req, res, next) => {
     try {
-      const validatedData = insertCourseSchema.partial().parse(req.body);
-      const course = await storage.updateCourse(req.params.id, validatedData);
-      if (!course) {
-        return res.status(404).json({ message: "Course not found" });
-      }
-      res.json(course);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to update course" });
-    }
+      const updated = await storage.updateTeacher(req.params.id, req.body as Partial<InsertTeacher>);
+      if (!updated) return res.status(404).json({ message: "Not found" });
+      res.json(updated);
+    } catch (e) { next(e); }
   });
 
-  app.delete("/api/courses/:id", async (req, res) => {
+  api.delete("/teachers/:id", async (req, res, next) => {
     try {
-      const success = await storage.deleteCourse(req.params.id);
-      if (!success) {
-        return res.status(404).json({ message: "Course not found" });
-      }
-      res.json({ message: "Course deleted successfully" });
-    } catch (error) {
-      res.status(500).json({ message: "Failed to delete course" });
-    }
+      const ok = await storage.deleteTeacher(req.params.id);
+      res.json({ success: ok });
+    } catch (e) { next(e); }
   });
 
-  // Mark routes
-  app.get("/api/marks", async (req, res) => {
+  api.get("/courses", async (_req, res, next) => {
     try {
-      const { studentId, courseId } = req.query;
-      let marks;
-      
-      if (studentId) {
-        marks = await storage.getMarksByStudent(studentId as string);
-      } else if (courseId) {
-        marks = await storage.getMarksByCourse(courseId as string);
-      } else {
-        marks = await storage.getAllMarks();
-      }
-      
-      res.json(marks);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch marks" });
-    }
+      const data = await storage.getAllCourses();
+      res.json(data);
+    } catch (e) { next(e); }
   });
 
-  app.post("/api/marks", async (req, res) => {
+  api.post("/courses", async (req, res, next) => {
     try {
-      const validatedData = insertMarkSchema.parse(req.body);
-      const mark = await storage.createMark(validatedData);
-      res.status(201).json(mark);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to create mark" });
-    }
+      const created = await storage.createCourse(req.body as InsertCourse);
+      res.status(201).json(created);
+    } catch (e) { next(e); }
   });
 
-  app.put("/api/marks/:id", async (req, res) => {
+  api.put("/courses/:id", async (req, res, next) => {
     try {
-      const validatedData = insertMarkSchema.partial().parse(req.body);
-      const mark = await storage.updateMark(req.params.id, validatedData);
-      if (!mark) {
-        return res.status(404).json({ message: "Mark not found" });
-      }
-      res.json(mark);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to update mark" });
-    }
+      const updated = await storage.updateCourse(req.params.id, req.body as Partial<InsertCourse>);
+      if (!updated) return res.status(404).json({ message: "Not found" });
+      res.json(updated);
+    } catch (e) { next(e); }
   });
 
-  app.delete("/api/marks/:id", async (req, res) => {
+  api.delete("/courses/:id", async (req, res, next) => {
     try {
-      const success = await storage.deleteMark(req.params.id);
-      if (!success) {
-        return res.status(404).json({ message: "Mark not found" });
-      }
-      res.json({ message: "Mark deleted successfully" });
-    } catch (error) {
-      res.status(500).json({ message: "Failed to delete mark" });
-    }
+      const ok = await storage.deleteCourse(req.params.id);
+      res.json({ success: ok });
+    } catch (e) { next(e); }
   });
 
-  // Attendance routes
-  app.get("/api/attendance", async (req, res) => {
+  api.get("/attendance", async (_req, res, next) => {
     try {
-      const { studentId, courseId } = req.query;
-      let attendance;
-      
-      if (studentId) {
-        attendance = await storage.getAttendanceByStudent(studentId as string);
-      } else if (courseId) {
-        attendance = await storage.getAttendanceByCourse(courseId as string);
-      } else {
-        attendance = await storage.getAllAttendance();
-      }
-      
-      res.json(attendance);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch attendance" });
-    }
+      const data = await storage.getAllAttendance();
+      res.json(data);
+    } catch (e) { next(e); }
   });
 
-  app.post("/api/attendance", async (req, res) => {
+  api.post("/attendance", async (req, res, next) => {
     try {
-      const validatedData = insertAttendanceSchema.parse(req.body);
-      const attendance = await storage.createAttendance(validatedData);
-      res.status(201).json(attendance);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to create attendance" });
-    }
+      const created = await storage.createAttendance(req.body as InsertAttendance);
+      res.status(201).json(created);
+    } catch (e) { next(e); }
   });
 
-  app.put("/api/attendance/:id", async (req, res) => {
+  api.get("/assignments", async (_req, res, next) => {
     try {
-      const validatedData = insertAttendanceSchema.partial().parse(req.body);
-      const attendance = await storage.updateAttendance(req.params.id, validatedData);
-      if (!attendance) {
-        return res.status(404).json({ message: "Attendance not found" });
-      }
-      res.json(attendance);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to update attendance" });
-    }
+      const data = await storage.getAllAssignments();
+      res.json(data);
+    } catch (e) { next(e); }
   });
 
-  // Course Enrollment routes
-  app.get("/api/enrollments", async (req, res) => {
+  api.post("/assignments", async (req, res, next) => {
     try {
-      const { studentId, courseId } = req.query;
-      let enrollments;
-      
-      if (studentId) {
-        enrollments = await storage.getEnrollmentsByStudent(studentId as string);
-      } else if (courseId) {
-        enrollments = await storage.getEnrollmentsByCourse(courseId as string);
-      } else {
-        enrollments = await storage.getAllCourseEnrollments();
-      }
-      
-      res.json(enrollments);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch enrollments" });
-    }
+      const created = await storage.createAssignment(req.body as InsertAssignment);
+      res.status(201).json(created);
+    } catch (e) { next(e); }
   });
 
-  app.post("/api/enrollments", async (req, res) => {
+  api.patch("/assignments/:id", async (req, res, next) => {
     try {
-      const validatedData = insertCourseEnrollmentSchema.parse(req.body);
-      const enrollment = await storage.createCourseEnrollment(validatedData);
-      res.status(201).json(enrollment);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to create enrollment" });
-    }
+      const updated = await storage.updateAssignment(req.params.id, req.body as Partial<InsertAssignment>);
+      if (!updated) return res.status(404).json({ message: "Not found" });
+      res.json(updated);
+    } catch (e) { next(e); }
   });
 
-  // User routes
-  app.get("/api/users", async (req, res) => {
+  api.get("/assignment-submissions", async (_req, res, next) => {
     try {
-      const users = await storage.getAllUsers();
-      res.json(users.map(user => ({ ...user, password: undefined }))); // Don't send passwords
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch users" });
-    }
+      const data = await storage.getAllAssignmentSubmissions();
+      res.json(data);
+    } catch (e) { next(e); }
   });
 
-  app.post("/api/users", async (req, res) => {
+  api.post("/assignment-submissions", async (req, res, next) => {
     try {
-      const validatedData = insertUserSchema.parse(req.body);
-      const user = await storage.createUser(validatedData);
-      res.status(201).json({ ...user, password: undefined }); // Don't send password
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to create user" });
-    }
+      const created = await storage.createAssignmentSubmission(req.body as InsertAssignmentSubmission);
+      res.status(201).json(created);
+    } catch (e) { next(e); }
   });
 
-  // Assignment routes
-  app.get("/api/assignments", async (req, res) => {
+  api.get("/analytics/students-gpa", async (_req, res, next) => {
     try {
-      const assignments = await storage.getAllAssignments();
-      res.json(assignments);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch assignments" });
-    }
+      const data = await storage.getStudentsWithGPA();
+      res.json(data);
+    } catch (e) { next(e); }
   });
 
-  app.get("/api/assignments/teacher/:teacherId", async (req, res) => {
+  api.get("/analytics/subject-toppers", async (_req, res, next) => {
     try {
-      const assignments = await storage.getAssignmentsByTeacher(req.params.teacherId);
-      res.json(assignments);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch teacher assignments" });
-    }
+      const data = await storage.getSubjectToppers();
+      res.json(data);
+    } catch (e) { next(e); }
   });
 
-  app.get("/api/assignments/course/:courseId", async (req, res) => {
+  api.get("/analytics/attendance-stats", async (_req, res, next) => {
     try {
-      const assignments = await storage.getAssignmentsByCourse(req.params.courseId);
-      res.json(assignments);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch course assignments" });
-    }
+      const data = await storage.getAttendanceStats();
+      res.json(data);
+    } catch (e) { next(e); }
   });
 
-  app.post("/api/assignments", async (req, res) => {
+  api.get("/analytics/dashboard-stats", async (_req, res, next) => {
     try {
-      const validatedData = insertAssignmentSchema.parse(req.body);
-      const assignment = await storage.createAssignment(validatedData);
-      res.status(201).json(assignment);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to create assignment" });
-    }
-  });
-
-  app.put("/api/assignments/:id", async (req, res) => {
-    try {
-      const validatedData = insertAssignmentSchema.partial().parse(req.body);
-      const assignment = await storage.updateAssignment(req.params.id, validatedData);
-      if (!assignment) {
-        return res.status(404).json({ message: "Assignment not found" });
-      }
-      res.json(assignment);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to update assignment" });
-    }
-  });
-
-  app.delete("/api/assignments/:id", async (req, res) => {
-    try {
-      const success = await storage.deleteAssignment(req.params.id);
-      if (!success) {
-        return res.status(404).json({ message: "Assignment not found" });
-      }
-      res.json({ message: "Assignment deleted successfully" });
-    } catch (error) {
-      res.status(500).json({ message: "Failed to delete assignment" });
-    }
-  });
-
-  // Assignment Submission routes
-  app.get("/api/assignment-submissions/student/:studentId", async (req, res) => {
-    try {
-      const submissions = await storage.getSubmissionsByStudent(req.params.studentId);
-      res.json(submissions);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch student submissions" });
-    }
-  });
-
-  app.get("/api/assignment-submissions/assignment/:assignmentId", async (req, res) => {
-    try {
-      const submissions = await storage.getSubmissionsByAssignment(req.params.assignmentId);
-      res.json(submissions);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch assignment submissions" });
-    }
-  });
-
-  app.post("/api/assignment-submissions", async (req, res) => {
-    try {
-      const validatedData = insertAssignmentSubmissionSchema.parse(req.body);
-      const submission = await storage.createAssignmentSubmission(validatedData);
-      res.status(201).json(submission);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to create submission" });
-    }
-  });
-
-  app.put("/api/assignment-submissions/:id", async (req, res) => {
-    try {
-      const validatedData = insertAssignmentSubmissionSchema.partial().parse(req.body);
-      const submission = await storage.updateAssignmentSubmission(req.params.id, validatedData);
-      if (!submission) {
-        return res.status(404).json({ message: "Submission not found" });
-      }
-      res.json(submission);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Validation error", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to update submission" });
-    }
-  });
-
-  // Analytics routes
-  app.get("/api/analytics/students-gpa", async (req, res) => {
-    try {
-      const studentsWithGPA = await storage.getStudentsWithGPA();
-      res.json(studentsWithGPA);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch student GPA data" });
-    }
-  });
-
-  app.get("/api/analytics/subject-toppers", async (req, res) => {
-    try {
-      const subjectToppers = await storage.getSubjectToppers();
-      res.json(subjectToppers);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch subject toppers" });
-    }
-  });
-
-  app.get("/api/analytics/attendance-stats", async (req, res) => {
-    try {
-      const attendanceStats = await storage.getAttendanceStats();
-      res.json(attendanceStats);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch attendance stats" });
-    }
-  });
-
-  app.get("/api/analytics/dashboard-stats", async (req, res) => {
-    try {
-      const [students, teachers, courses, attendanceStats] = await Promise.all([
+      const [students, teachers, courses, attendance] = await Promise.all([
         storage.getAllStudents(),
         storage.getAllTeachers(),
         storage.getAllCourses(),
-        storage.getAttendanceStats()
+        storage.getAttendanceStats(),
       ]);
-
-      const stats = {
+      res.json({
         totalStudents: students.length,
-        activeTeachers: teachers.filter(t => t.status === 'active').length,
-        totalCourses: courses.filter(c => c.status === 'active').length,
-        avgAttendance: attendanceStats.percentage
-      };
-
-      res.json(stats);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch dashboard stats" });
-    }
+        totalTeachers: teachers.length,
+        totalCourses: courses.length,
+        avgAttendance: attendance.percentage,
+      });
+    } catch (e) { next(e); }
   });
 
-  const httpServer = createServer(app);
-  return httpServer;
+  api.post("/auth/signup", async (req, res, next) => {
+    try {
+      const { email, password, role } = req.body as { email: string; password: string; role: string };
+      const username = email.split("@")[0];
+      const user = await storage.createUser({
+        username,
+        email,
+        password,
+        role: role as InsertUser["role"],
+        status: "active",
+      } as InsertUser);
+      res.status(201).json({ id: user.id, role: user.role });
+    } catch (e) { next(e); }
+  });
+
+  app.use("/api", api);
+
+  const server = createServer(app);
+  return server;
 }
